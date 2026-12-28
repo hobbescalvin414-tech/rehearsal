@@ -6,11 +6,13 @@
   "exports": {
     ".": "./dist/index.js",
     "./client": "./client.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
   },
   "files": [
     "dist",
-    "client.js"
+    "client.js",
+    "cordis.patch.yml"
   ],
   "dsh": {
     "client": {
@@ -19,6 +21,9 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
     }
   },
   "license": "MIT",
@@ -26,5 +31,6 @@
     "type": "git",
     "url": "git+https://github.com/hobbescalvin414-tech/rehearsal.git",
     "directory": "packages/dsh"
-  }
+  },
+  "description": "试讲 · 用最多两轮模拟追问帮助模型重新讲解原始问题"
 }

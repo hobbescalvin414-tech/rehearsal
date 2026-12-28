@@ -8,7 +8,17 @@
 
 模型先写一份初稿，再根据对话预测你可能追问的地方，例如「进程要用的内存变大了怎么办？」。最多两轮问答后，它重新讲解最初的问题。初稿和模拟问答只用于本轮生成，下一条消息恢复普通模式。
 
-## 用 dsh 试一下
+## 在 dsh 安装
+
+打开 dsh 侧边栏的「插件」，在安装外部组合包时粘贴下面的地址，确认来源并启用。若提示需要重启，请重启 dsh。
+
+```text
+https://github.com/hobbescalvin414-tech/rehearsal/releases/download/v0.2.0/dsh-rehearsal-0.2.0.tgz
+```
+
+打开新会话，在空输入框旁点击「试讲」或直接发送上面的命令。[发行包和版本说明](https://github.com/hobbescalvin414-tech/rehearsal/releases/latest)
+
+## 从源码独立试用
 
 需要 Node.js 22.18+、npm 和已安装的 [dsh](https://github.com/deepseek-ai/deepseek-harness)。已在 Windows 上用 dsh 0.2.1-rc.5 测试。
 

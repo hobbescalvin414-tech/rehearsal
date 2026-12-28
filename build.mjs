@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, copyFileSync } from 'node:fs'
 import { build } from 'esbuild'
 for (const name of ['core','pi','dsh']) {
   await build({
@@ -7,5 +7,6 @@ for (const name of ['core','pi','dsh']) {
     bundle: true, platform: 'node', format: 'esm', packages: 'external',
     target: 'node22'
   })
+  copyFileSync('LICENSE', 'packages/' + name + '/dist/LICENSE')
 }
 mkdirSync('dist', { recursive: true })
