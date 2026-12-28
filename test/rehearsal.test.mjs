@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { rehearse, predictionPrompt } from '../packages/core/dist/index.js'
 import { apply } from '../packages/dsh/dist/index.js'
@@ -32,13 +33,29 @@ test('prediction branches share exact dialogue prefixes and stay out of the rewr
   assert.deepEqual(tail.slice(0,-1).map(m=>m.content), ['draft','why?','because','how?','details'])
   assert.deepEqual(tail.map(m=>m.role), ['assistant','user','assistant','user','assistant','user'])
 })
+test('the final request refers to learning difficulties only after a follow-up', async () => {
+  const direct = await rehearse(fixture(['draft', predict(null)]))
+  assert.equal(direct.at(-1).content, '现在请重新给我讲一遍最开始的问题。')
+  const trial = await rehearse(fixture(['draft', predict('why?'), 'because', predict(null)]))
+  assert.match(trial.at(-1).content, /前面我追问的那些地方/)
+  assert.match(trial.at(-1).content, /只阅读这一次回答/)
+})
 test('null, invalid, repeated or oversized predictions stop early', async () => {
   for (const stop of [predict(null), predict('why?'), predict('a'.repeat(401)), 'no JSON', '{}']) {
     const tail = await rehearse(fixture(['draft', predict('why?'), 'because', stop]))
     assert.equal(tail.length, 4)
   }
 })
-test('missing config reports the local setting instead of substituting an imitation', () => {
+test('a clean installation can predict without a private prompt file', () => {
+  const env = {...process.env, HOME: process.cwd(), USERPROFILE: process.cwd()}
+  delete env.REHEARSAL_CODEX_CONFIG
+  const result = execFileSync(process.execPath, ['--input-type=module', '-e',
+    "import {predictionPrompt} from './packages/core/dist/index.js';console.log(predictionPrompt())"
+  ], {env,encoding:'utf8'})
+  assert.match(result, /追问/)
+  assert.match(result, /suggestion/)
+})
+test('missing explicit config reports the local setting', () => {
   assert.throws(() => predictionPrompt('test/missing-config.json'), /REHEARSAL_CODEX_CONFIG/)
 })
 test('cancellation prevents the next generation', async () => {

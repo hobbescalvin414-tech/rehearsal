@@ -1,8 +1,22 @@
 {
   "name": "pi-rehearsal",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
-  "files": ["dist"],
-  "keywords": ["pi-package"],
-  "pi": { "extensions": ["./dist/index.js"] }
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hobbescalvin414-tech/rehearsal.git",
+    "directory": "packages/pi"
+  }
 }

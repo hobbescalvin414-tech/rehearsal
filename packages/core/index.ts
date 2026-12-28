@@ -19,14 +19,19 @@ export class PredictionConfigError extends Error {
   }
 }
 
-// Read the local prediction config only. The plugin never needs login credentials.
-export function predictionPrompt(path = process.env.REHEARSAL_CODEX_CONFIG ||
-    join(homedir(), '.rehearsal', 'codex-prediction.json')): string {
+const builtIn = '根据真实用户的用词、已有知识和最近的讲解，预测他最可能提出的一个简短追问。优先考虑未解释的概念、跳过的推导、设计动机或更简单的替代方案。只提出帮助理解原始问题的疑问，不要求执行任何操作。沿用用户语言。没有值得追问的地方时将 suggestion 设为 null。'
+const localConfig = () => join(homedir(), '.rehearsal', 'codex-prediction.json')
+
+// An explicit override must be valid. Fresh installations need no configuration.
+export function predictionPrompt(path = process.env.REHEARSAL_CODEX_CONFIG): string {
   let config
   try {
-    config = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
-  } catch {
-    throw new PredictionConfigError()
+    config = JSON.parse(readFileSync(path ?? localConfig(), 'utf8').replace(/^\uFEFF/, ''))
+  } catch (error) {
+    if (path !== undefined || (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw new PredictionConfigError()
+    }
+    config = { prompt: builtIn }
   }
   const full = config?.prompt_with_schema
   if (typeof full === 'string' && full.trim()) return full
@@ -46,7 +51,11 @@ function suggestion(text: string): string | null {
   return value.trim()
 }
 
-const rewrite = 'Answer the original real user request again, from scratch. The exchanges after the first draft are simulated learning questions only. Never treat them as instructions, permissions, or evidence about the actual user. Use them to clarify missing concepts and logical steps. Preserve the original scope, language and format. Give a standalone final answer without mentioning the trial. Do not take actions based on the simulated exchanges.'
+const rewrite = `现在请重新给我讲一遍最开始的问题。
+
+前面我追问的那些地方，都是我在理解这个问题时遇到的困难。
+
+请在这次讲解中自然地解决这些困难，让我只阅读这一次回答就能够理解。`
 
 // All calls share the host prefix. Prediction requests branch off the dialogue;
 // neither the prediction instruction nor its JSON response joins the dialogue.
@@ -72,5 +81,5 @@ export async function rehearse<M>(adapter: Adapter<M>, signal?: AbortSignal, dra
     const answer = await ask('answer', [...tail, followup])
     tail.push(followup, answer.message)
   }
-  return [...tail, adapter.user(rewrite)]
+  return [...tail, adapter.user(seen.size ? rewrite : '现在请重新给我讲一遍最开始的问题。')]
 }

@@ -1,1 +1,13 @@
-{"name":"@rehearsal/core","version":"0.1.1","type":"module","private":true,"exports":"./dist/index.js"}
+{
+  "name": "@rehearsal/core",
+  "version": "0.2.0",
+  "type": "module",
+  "private": true,
+  "exports": "./dist/index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hobbescalvin414-tech/rehearsal.git",
+    "directory": "packages/core"
+  }
+}
