@@ -1,1 +1,24 @@
-{"name":"rehearsal","private":true,"type":"module","workspaces":["packages/*"],"scripts":{"build":"node build.mjs","check":"tsc --noEmit","test":"npm run build && node --test test/*.test.mjs"},"devDependencies":{"@deepseek-ai/dsh-llm":"0.2.1-rc.5","@earendil-works/pi-ai":"1.12.0","@earendil-works/pi-coding-agent":"1.12.0","@types/node":"24.19.5","esbuild":"0.27.2","typescript":"5.9.3"}}
+{
+  "name": "rehearsal",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "dsh": "npm run build && node start-dsh.mjs",
+    "pi": "npm run build && pi -e ./packages/pi/dist/index.js",
+    "pack": "npm run build && npm pack ./packages/dsh ./packages/pi --pack-destination ./dist"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.5",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@types/node": "24.19.5",
+    "esbuild": "0.27.2",
+    "typescript": "5.9.3"
+  }
+}

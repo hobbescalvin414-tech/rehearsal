@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { build } from 'esbuild'
 for (const name of ['core','pi','dsh']) {
   await build({
@@ -7,3 +8,4 @@ for (const name of ['core','pi','dsh']) {
     target: 'node22'
   })
 }
+mkdirSync('dist', { recursive: true })
