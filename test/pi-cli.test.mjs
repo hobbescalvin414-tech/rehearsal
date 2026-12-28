@@ -10,7 +10,7 @@ import { once } from 'node:events'
 
 test('Pi RPC sends six requests, then one with clean history', { timeout: 30000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'rehearsal-pi-'))
-  const responses = ['trial-draft', 'gap-one', 'answer-one', 'gap-two', 'answer-two', 'FINAL', 'NORMAL']
+  const responses = ['trial-draft', JSON.stringify({suggestion:'gap-one'}), 'answer-one', JSON.stringify({suggestion:'gap-two'}), 'answer-two', 'FINAL', 'NORMAL']
   const requests = []
   const server = createServer(async (req, res) => {
     let body = ''
@@ -36,7 +36,7 @@ test('Pi RPC sends six requests, then one with clean history', { timeout: 30000 
     'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js', '--mode','rpc',
     '--provider','fixture','--model','demo','--no-session','--no-tools',
     '-e','./packages/pi/dist/index.js'
-  ], {env:{ ...process.env, PI_CODING_AGENT_DIR:dir }})
+  ], {env:{ ...process.env, PI_CODING_AGENT_DIR:dir, REHEARSAL_CODEX_CONFIG:'test/prediction.json' }})
   t.after(async () => {
     if (proc.exitCode === null && !proc.signalCode) {
       const done = once(proc, 'exit')
@@ -57,6 +57,14 @@ test('Pi RPC sends six requests, then one with clean history', { timeout: 30000 
       assert.equal(requests.length, 6)
       assert.match(line, /FINAL/)
       assert.match(requests[5], /gap-two/)
+      const history = requests.map(r => JSON.parse(r).messages)
+      const final = history[5]
+      for (let i = 0; i < 5; i++) {
+        const shared = history[i].slice(0, i % 2 ? -1 : undefined)
+        assert.deepEqual(shared, final.slice(0, shared.length))
+      }
+      assert.deepEqual(final.slice(-6).map(m=>m.role), ['assistant','user','assistant','user','assistant','user'])
+      assert.doesNotMatch(requests[5], /Fixture: predict|suggestion.*gap-one/)
       prompt('next-turn')
     } else break
   }

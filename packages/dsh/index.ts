@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { GenerateOptions, StreamChunk, UserMessage } from '@deepseek-ai/dsh-llm'
-import { rehearse, rewrite } from '../core/index.ts'
+import { rehearse, PredictionConfigError } from '../core/index.ts'
 
 export const name = 'dsh-rehearsal'
 export const inject = ['llm', 'commands']
@@ -27,11 +27,18 @@ function text(chunks: StreamChunk[]) {
 
 // A new auxiliary call, never a mutation of the frozen loop request.
 // No tools or tool-history declarations are forwarded to simulated turns.
-function auxiliary(request: GenerateOptions, instruction: string): GenerateOptions {
+type Message = GenerateOptions['messages'][number]
+function auxiliary(request: GenerateOptions, tail: readonly Message[]): GenerateOptions {
   const { provider, model, reasoningEffort, signal, messages } = request
-  return { provider, model, reasoningEffort, signal, messages: [
-    ...messages, { role: 'user', content: [{ type: 'text', text: instruction }] }
-  ] }
+  return { provider, model, reasoningEffort, signal, messages: [...messages, ...tail] }
+}
+
+function assistant(request: GenerateOptions, response: string): Message {
+  return {
+    id: randomUUID() as UserMessage['id'], role: 'assistant',
+    source: { kind: 'model', provider: request.provider, model: request.model },
+    content: [{ type: 'text', text: response }]
+  }
 }
 
 async function collect(stream: Stream, signal?: AbortSignal) {
@@ -98,13 +105,17 @@ export function apply(ctx: Host) {
     }
     let emitted = false
     try {
-      const trial = await rehearse(async (_stage, instruction) => {
-        const chunks = await collect(ctx.llm.stream(auxiliary(request, instruction)), signal)
-        const last = chunks.at(-1)
-        if (last?.type !== 'finish' || last.reason.kind !== 'stop') throw Error('Incomplete trial')
-        return text(chunks)
-      }, signal, text(draft))
-      for await (const chunk of ctx.llm.stream(auxiliary(request, rewrite(trial)))) {
+      const tail = await rehearse<Message>({
+        user: value => ({ role: 'user', content: [{ type: 'text', text: value }] }),
+        async generate(_stage, branch) {
+          const chunks = await collect(ctx.llm.stream(auxiliary(request, branch)), signal)
+          const last = chunks.at(-1)
+          if (last?.type !== 'finish' || last.reason.kind !== 'stop') throw Error('Incomplete trial')
+          const value = text(chunks)
+          return { text: value, message: assistant(request, value) }
+        }
+      }, signal, assistant(request, text(draft)))
+      for await (const chunk of ctx.llm.stream(auxiliary(request, tail))) {
         signal?.throwIfAborted()
         if (chunk.type === 'tool-call-delta' ||
             (chunk.type === 'block-start' && chunk.blockType === 'tool-call') ||
@@ -118,9 +129,9 @@ export function apply(ctx: Host) {
       if (!emitted) throw Error('Missing rewrite')
     } catch (error) {
       if (signal?.aborted || emitted) throw error
-      ctx.logger.warn('Rehearsal failed before output. Returning original response.')
+      ctx.logger.warn(error instanceof PredictionConfigError
+        ? error.message : 'Rehearsal failed before output. Returning original response.')
       yield* draft
     }
   }
 }
-

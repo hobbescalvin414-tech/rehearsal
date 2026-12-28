@@ -1,10 +1,10 @@
 import { convertToLlm, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { rehearse, rewrite } from '../core/index.ts'
+import { rehearse, PredictionConfigError } from '../core/index.ts'
 
 export default function rehearsal(pi: ExtensionAPI) {
   let armed = false
   let active = false
-  let prepared: string | undefined
+  let prepared: ReturnType<typeof convertToLlm> | undefined
   function set(ctx: ExtensionContext, value: boolean) {
     armed = value
     ctx.ui.setStatus('rehearsal', value ? '试讲 ×2 · 下次提问' : undefined)
@@ -47,20 +47,23 @@ export default function rehearsal(pi: ExtensionAPI) {
       active = false
       const messages = convertToLlm(event.messages)
       try {
-        const trial = await rehearse(async (stage, instruction) => {
-          ctx.ui.setStatus('rehearsal-run', '试讲 · ' + stage)
-          const answer = await ctx.modelRegistry.complete(model, {
-            systemPrompt: ctx.getSystemPrompt(),
-            messages: [...messages, { role: 'user', content: instruction, timestamp: Date.now() }],
-            tools: []
-          }, { signal })
-          if (answer.stopReason !== 'stop') throw Error('Incomplete trial')
-          return answer.content.flatMap(c => c.type === 'text' ? [c.text] : []).join('\n')
+        const systemPrompt = ctx.getSystemPrompt()
+        prepared = await rehearse<typeof messages[number]>({
+          user: content => ({role: 'user', content, timestamp: Date.now()}),
+          async generate(stage, tail) {
+            ctx.ui.setStatus('rehearsal-run', '试讲 · ' + stage)
+            const answer = await ctx.modelRegistry.complete(model, {
+              systemPrompt, messages: [...messages, ...tail], tools: []
+            }, { signal })
+            if (answer.stopReason !== 'stop') throw Error('Incomplete trial')
+            const content = answer.content.filter(c => c.type === 'text')
+            return { text: content.map(c => c.text).join(''), message: { ...answer, content } }
+          }
         }, signal)
-        prepared = rewrite(trial)
         active = true
-      } catch {
-        if (!signal?.aborted) ctx.ui.notify('试讲未完成，使用普通回答', 'warning')
+      } catch (error) {
+        if (!signal?.aborted) ctx.ui.notify(error instanceof PredictionConfigError
+          ? error.message : '试讲未完成，使用普通回答', 'warning')
         return
       } finally {
         ctx.ui.setStatus('rehearsal-run', undefined)
@@ -70,7 +73,7 @@ export default function rehearsal(pi: ExtensionAPI) {
     const index = event.messages.findLastIndex(m => m.role === 'user')
     if (index < 0) return
     const changed = [...event.messages]
-    changed.splice(index + 1, 0, { role: 'user', content: prepared, timestamp: Date.now() })
+    changed.splice(index + 1, 0, ...prepared)
     return { messages: changed }
   })
 }

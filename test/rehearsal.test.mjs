@@ -1,36 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rehearse, rewrite } from '../packages/core/dist/index.js'
+import { rehearse, predictionPrompt } from '../packages/core/dist/index.js'
 import { apply } from '../packages/dsh/dist/index.js'
 
-const replies = ['why?', 'because', 'how?', 'details', 'final']
+process.env.REHEARSAL_CODEX_CONFIG = 'test/prediction.json'
+const predict = suggestion => JSON.stringify({ suggestion })
+const replies = [predict('why?'), 'because', predict('how?'), 'details', 'final']
 
-test('follow-ups see earlier explanations, rewrite sees both', async () => {
-  const calls = []
-  const trial = await rehearse(async (stage, prompt) => {
-    calls.push({stage, prompt})
-    return ['draft', ...replies][calls.length - 1]
-  })
-  assert.deepEqual(calls.map(c => c.stage), ['draft','predict','answer','predict','answer'])
-  assert.match(calls[3].prompt, /because/)
-  assert.match(rewrite(trial), /details/)
-  assert.match(rewrite(trial), /why\?/)
-})
-test('empty, repeated or oversized predictions stop early', async () => {
-  for (const stop of ['null', 'why?', 'a'.repeat(401)]) {
-    const answers = ['draft', 'why?', 'because', stop]
-    const trial = await rehearse(async () => answers.shift())
-    assert.equal(trial.rounds.length, 1)
+function fixture(outputs, calls = []) {
+  return {
+    user: content => ({role: 'user', content}),
+    async generate(stage, tail) {
+      calls.push({stage, tail})
+      const text = outputs.shift()
+      return { text, message: {role: 'assistant', content: text} }
+    }
   }
+}
+
+test('prediction branches share exact dialogue prefixes and stay out of the rewrite', async () => {
+  const calls = []
+  const tail = await rehearse(fixture(['draft', ...replies], calls))
+  assert.deepEqual(calls.map(c => c.stage), ['draft','predict','answer','predict','answer'])
+  assert.deepEqual(calls[0].tail, [])
+  assert.ok(predictionPrompt().startsWith('Fixture: predict the next message.'))
+  for (const i of [1,3]) {
+    assert.equal(calls[i].tail.at(-1).content, predictionPrompt())
+    assert.deepEqual(calls[i].tail.slice(0,-1), tail.slice(0,i))
+    assert.deepEqual(calls[i+1].tail, tail.slice(0,i+1))
+  }
+  assert.deepEqual(tail.slice(0,-1).map(m=>m.content), ['draft','why?','because','how?','details'])
+  assert.deepEqual(tail.map(m=>m.role), ['assistant','user','assistant','user','assistant','user'])
+})
+test('null, invalid, repeated or oversized predictions stop early', async () => {
+  for (const stop of [predict(null), predict('why?'), predict('a'.repeat(401)), 'no JSON', '{}']) {
+    const tail = await rehearse(fixture(['draft', predict('why?'), 'because', stop]))
+    assert.equal(tail.length, 4)
+  }
+})
+test('missing config reports the local setting instead of substituting an imitation', () => {
+  assert.throws(() => predictionPrompt('test/missing-config.json'), /REHEARSAL_CODEX_CONFIG/)
 })
 test('cancellation prevents the next generation', async () => {
   const abort = new AbortController()
   let count = 0
-  await assert.rejects(rehearse(async () => {
+  await assert.rejects(rehearse({async generate() {
     count++
     abort.abort()
-    return 'draft'
-  }, abort.signal), { name: 'AbortError' })
+    return { text: 'draft', message: 'draft' }
+  }}, abort.signal), { name: 'AbortError' })
   assert.equal(count, 1)
 })
 
@@ -72,6 +90,12 @@ test('dsh emits only the final answer and leaves the next turn untouched', async
   assert.equal((await h.run())[0].text, 'final')
   assert.equal(h.requests.length, 5)
   assert.ok(h.requests.every(r => !r.tools && !r.sessionId && !r.toolHistory))
+  const last = h.requests.at(-1).messages
+  for (const [index,r] of h.requests.entries()) {
+    const prefix = r.messages.slice(0, index % 2 === 0 ? -1 : undefined)
+    assert.deepEqual(prefix, last.slice(0, prefix.length))
+  }
+  assert.deepEqual(last.slice(1,-1).map(m=>m.content[0].text), ['draft','why?','because','how?','details'])
   assert.equal(h.messages.length, 1)
   assert.equal(h.messages[0].content[0].text, 'question')
   assert.equal((await h.run())[0].text, 'draft')

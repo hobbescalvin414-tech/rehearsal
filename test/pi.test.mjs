@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import plugin from '../packages/pi/dist/index.js'
 
+process.env.REHEARSAL_CODEX_CONFIG = 'test/prediction.json'
 test('Pi transforms a copy once, then drops notes after the turn', async () => {
   const hooks = {}
   const calls = []
@@ -9,7 +10,7 @@ test('Pi transforms a copy once, then drops notes after the turn', async () => {
     model:{}, getSystemPrompt:()=> 'system', ui:{setStatus(){}, notify:assert.fail},
     modelRegistry:{complete:async (_,request)=>{
       calls.push(request)
-      return {stopReason:'stop',content:[{type:'text',text:['draft','what?','one','how?','two'][calls.length-1]}]}
+      return {role:'assistant',stopReason:'stop',content:[{type:'text',text:['draft',JSON.stringify({suggestion:'what?'}),'one',JSON.stringify({suggestion:'how?'}),'two'][calls.length-1]}]}
     }}
   }
   plugin({
@@ -22,7 +23,7 @@ test('Pi transforms a copy once, then drops notes after the turn', async () => {
   hooks.before_agent_start({messageType:'user'},ctx)
   const result = await hooks.context(event,ctx)
   assert.equal(event.messages.length,1)
-  assert.match(result.messages.at(-1).content,/how\?/)
+  assert.match(result.messages.at(-3).content,/how\?/)
   await hooks.context(event,ctx)
   assert.equal(calls.length,5)
   assert.ok(calls.every(c=>c.tools.length===0))
